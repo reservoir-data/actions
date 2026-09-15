@@ -1,0 +1,34 @@
+name: Required checks
+
+on:
+  workflow_call:
+    inputs:
+      jobs:
+        description: >-
+          JSON object of the calling workflow's `needs` context,
+          e.g. `${{ toJSON(needs) }}`.
+        required: true
+        type: string
+      allowed-failures:
+        description: Comma-separated list of job names allowed to fail.
+        required: false
+        type: string
+        default: ""
+      allowed-skips:
+        description: Comma-separated list of job names allowed to be skipped.
+        required: false
+        type: string
+        default: ""
+
+jobs:
+  ci:
+    name: CI required checks
+    if: always()
+    runs-on: ubuntu-24.04
+    steps:
+    - name: Decide whether the needed jobs succeeded or failed
+      uses: re-actors/alls-green@b5b5b37504aa4183270bd3d855c52a67f212be35 # v1.3.0
+      with:
+        jobs: ${{ inputs.jobs }}
+        allowed-failures: ${{ inputs.allowed-failures }}
+        allowed-skips: ${{ inputs.allowed-skips }}
