@@ -6,7 +6,7 @@ on:
       jobs:
         description: >-
           JSON object of the calling workflow's `needs` context,
-          e.g. `${{ toJSON(needs) }}`.
+          i.e. the output of the toJSON(needs) expression.
         required: true
         type: string
       allowed-failures:
