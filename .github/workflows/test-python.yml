@@ -146,15 +146,35 @@ jobs:
         TEST_ENV: ${{ secrets.test-env }}
         TEST_VARS: ${{ inputs.test-vars }}
       run: |
-        while IFS= read -r line; do
-          [ -z "${line}" ] && continue
-          printf '%s\n' "${line}" >> "${GITHUB_ENV}"
-        done <<< "${TEST_VARS}"
-        while IFS= read -r line; do
-          [ -z "${line}" ] && continue
-          echo "::add-mask::${line#*=}"
-          printf '%s\n' "${line}" >> "${GITHUB_ENV}"
-        done <<< "${TEST_ENV}"
+        python3 - <<'PY'
+        import os
+        import re
+        import secrets
+
+        NAME = re.compile(r"^([A-Za-z_][A-Za-z0-9_]*)=(.*)$")
+
+        def parse(text):
+            """NAME=value lines; lines that don't start a new NAME= continue the last value."""
+            pairs = []
+            for line in text.splitlines():
+                if match := NAME.match(line):
+                    pairs.append([match[1], match[2]])
+                elif pairs:
+                    pairs[-1][1] += "\n" + line
+                elif line.strip():
+                    raise SystemExit("expected NAME=value on the first line")
+            return pairs
+
+        with open(os.environ["GITHUB_ENV"], "a") as env_file:
+            for source, mask in (("TEST_VARS", False), ("TEST_ENV", True)):
+                for name, value in parse(os.environ.get(source, "")):
+                    if mask:
+                        for part in value.splitlines():
+                            if len(part.strip()) >= 4:  # short lines like `{` carry no secret
+                                print(f"::add-mask::{part.strip()}")
+                    delimiter = f"EOF_{secrets.token_hex(16)}"
+                    env_file.write(f"{name}<<{delimiter}\n{value}\n{delimiter}\n")
+        PY
     - name: Run
       env:
         MATRIX_PYTHON_VERSION: ${{ matrix.python-version }}
