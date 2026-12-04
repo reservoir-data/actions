@@ -138,8 +138,8 @@ jobs:
         MATRIX_PYTHON_VERSION: ${{ matrix.python-version }}
       run: >
         uvx
-        --with tox-uv=="${TOX_UV_VERSION}"
-        --with tox=="${TOX_VERSION}"
+        --with "tox-uv${TOX_UV_VERSION}"
+        --with "tox${TOX_VERSION}"
         tox -e "${MATRIX_PYTHON_VERSION}" -- --junit-xml=junit.xml
 
   lint:
@@ -157,8 +157,8 @@ jobs:
     - run: >
         uv tool install
         --managed-python
-        --with tox-uv=="${TOX_UV_VERSION}"
-        --with tox=="${TOX_VERSION}"
+        --with "tox-uv${TOX_UV_VERSION}"
+        --with "tox${TOX_VERSION}"
         tox
     - name: Static type checking
       run: tox -e typing
@@ -180,7 +180,7 @@ jobs:
         version: ${{ env.UV_VERSION }}
     - run: >
         uvx
-        --with prek=="${PREK_VERSION}"
+        --with "prek${PREK_VERSION}"
         prek run --show-diff-on-failure --all-files
 
   ci:
