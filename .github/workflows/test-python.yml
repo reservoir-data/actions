@@ -31,6 +31,23 @@ on:
         required: false
         type: boolean
         default: false
+      lint-args:
+        description: >-
+          Arguments passed to `tox` in the static analysis job, e.g. `-m check`
+          for repos that group their checks under a tox label. Set to an empty
+          string to skip the static analysis job.
+        required: false
+        type: string
+        default: "-e typing -e dependencies"
+      test-vars:
+        description: >-
+          Newline-separated NAME=value pairs exported as (non-secret)
+          environment variables to the test job, e.g. a sandbox base URL or
+          a repository variable. Not masked in logs; use the `test-env`
+          secret for anything sensitive.
+        required: false
+        type: string
+        default: ""
     secrets:
       test-env:
         description: >-
@@ -127,7 +144,12 @@ jobs:
     - name: Export test environment
       env:
         TEST_ENV: ${{ secrets.test-env }}
+        TEST_VARS: ${{ inputs.test-vars }}
       run: |
+        while IFS= read -r line; do
+          [ -z "${line}" ] && continue
+          printf '%s\n' "${line}" >> "${GITHUB_ENV}"
+        done <<< "${TEST_VARS}"
         while IFS= read -r line; do
           [ -z "${line}" ] && continue
           echo "::add-mask::${line#*=}"
@@ -144,6 +166,7 @@ jobs:
 
   lint:
     name: Static analysis
+    if: ${{ inputs.lint-args != '' }}
     runs-on: ubuntu-26.04
     permissions:
       contents: read
@@ -160,10 +183,12 @@ jobs:
         --with "tox-uv${TOX_UV_VERSION}"
         --with "tox${TOX_VERSION}"
         tox
-    - name: Static type checking
-      run: tox -e typing
-    - name: Unused, missing and transitive dependencies
-      run: tox -e dependencies
+    - name: Static analysis
+      env:
+        LINT_ARGS: ${{ inputs.lint-args }}
+      run: |
+        read -r -a args <<< "${LINT_ARGS}"
+        tox "${args[@]}"
 
   pre-commit:
     name: pre-commit
@@ -198,5 +223,6 @@ jobs:
       uses: re-actors/alls-green@v1.3.0
       with:
         jobs: ${{ toJSON(needs) }}
-        # build/test are skipped when no runtime files changed; pre-commit is optional.
-        allowed-skips: build-package,test,pre-commit
+        # build/test are skipped when no runtime files changed; pre-commit and
+        # lint are optional.
+        allowed-skips: build-package,test,lint,pre-commit
