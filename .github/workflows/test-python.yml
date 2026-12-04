@@ -1,0 +1,202 @@
+name: Test Python package
+
+# Reusable CI for Singer taps/targets (src layout, tox + uv).
+#
+# Jobs: change detection -> build & verify -> test matrix, plus lint and an
+# optional pre-commit run. A final "CI required checks" job aggregates all of
+# them (alls-green), so branch protection only needs that single check.
+
+on:
+  workflow_call:
+    inputs:
+      runtime-paths:
+        description: >-
+          Newline-separated globs that, when changed, trigger build and tests.
+        required: false
+        type: string
+        default: |
+          src/**
+          tests/**
+          pyproject.toml
+          uv.lock
+          .github/workflows/**
+      max-parallel:
+        description: >-
+          Max concurrent test jobs. Keep low for taps hitting rate-limited APIs.
+        required: false
+        type: number
+        default: 1
+      pre-commit:
+        description: Also run pre-commit (via prek) as part of the checks.
+        required: false
+        type: boolean
+        default: false
+    secrets:
+      test-env:
+        description: >-
+          Newline-separated NAME=value pairs exported as environment variables to
+          the test job, e.g. the tap's API credentials. Callers list the secrets
+          they need explicitly; nothing else is exposed to this workflow.
+        required: false
+
+permissions: {}
+
+env:
+  FORCE_COLOR: "1"
+  # renovate: datasource=pypi depName=uv
+  UV_VERSION: ~=0.13.8
+  # renovate: datasource=pypi depName=tox
+  TOX_VERSION: ~=4.67.13
+  # renovate: datasource=pypi depName=tox-uv
+  TOX_UV_VERSION: ~=1.37.6
+  # renovate: datasource=pypi depName=prek
+  PREK_VERSION: ~=0.4.5
+
+jobs:
+  files-changed:
+    name: Detect file changes
+    runs-on: ubuntu-26.04
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      runtime: ${{ steps.changes.outputs.runtime }}
+    steps:
+    - uses: actions/checkout@v7.0.1
+      with:
+        persist-credentials: false
+    - name: Build path filter
+      id: filter
+      env:
+        RUNTIME_PATHS: ${{ inputs.runtime-paths }}
+      run: |
+        {
+          echo 'filters<<__EOF__'
+          echo 'runtime:'
+          while IFS= read -r glob; do
+            [ -n "${glob}" ] && printf "  - '%s'\n" "${glob}"
+          done <<< "${RUNTIME_PATHS}"
+          echo '__EOF__'
+        } >> "${GITHUB_OUTPUT}"
+    - uses: dorny/paths-filter@v4.0.3
+      id: changes
+      with:
+        filters: ${{ steps.filter.outputs.filters }}
+
+  build-package:
+    name: Build & verify package
+    needs: files-changed
+    # Scheduled and manual runs always exercise the API, regardless of changes.
+    if: >-
+      needs.files-changed.outputs.runtime == 'true'
+      || github.event_name == 'schedule'
+      || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-26.04
+    permissions:
+      contents: read
+    outputs:
+      supported-python-versions: ${{ steps.baipp.outputs.supported_python_classifiers_json_array }}
+    steps:
+    - uses: actions/checkout@v7.0.1
+      with:
+        fetch-depth: 0
+        persist-credentials: false
+    - uses: hynek/build-and-inspect-python-package@v3.0.2
+      id: baipp
+
+  test:
+    name: Test
+    runs-on: ubuntu-26.04
+    needs: build-package
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      max-parallel: ${{ inputs.max-parallel }}
+      matrix:
+        python-version: ${{ fromJson(needs.build-package.outputs.supported-python-versions) }}
+    steps:
+    - uses: actions/checkout@v7.0.1
+      with:
+        fetch-depth: 0
+        persist-credentials: false
+    - uses: astral-sh/setup-uv@v10.4.2
+      with:
+        python-version: ${{ matrix.python-version }}
+        version: ${{ env.UV_VERSION }}
+    - name: Export test environment
+      env:
+        TEST_ENV: ${{ secrets.test-env }}
+      run: |
+        while IFS= read -r line; do
+          [ -z "${line}" ] && continue
+          echo "::add-mask::${line#*=}"
+          printf '%s\n' "${line}" >> "${GITHUB_ENV}"
+        done <<< "${TEST_ENV}"
+    - name: Run
+      env:
+        MATRIX_PYTHON_VERSION: ${{ matrix.python-version }}
+      run: >
+        uvx
+        --with tox-uv=="${TOX_UV_VERSION}"
+        --with tox=="${TOX_VERSION}"
+        tox -e "${MATRIX_PYTHON_VERSION}" -- --junit-xml=junit.xml
+
+  lint:
+    name: Static analysis
+    runs-on: ubuntu-26.04
+    permissions:
+      contents: read
+    steps:
+    - uses: actions/checkout@v7.0.1
+      with:
+        persist-credentials: false
+    - uses: astral-sh/setup-uv@v10.4.2
+      with:
+        version: ${{ env.UV_VERSION }}
+    - run: >
+        uv tool install
+        --managed-python
+        --with tox-uv=="${TOX_UV_VERSION}"
+        --with tox=="${TOX_VERSION}"
+        tox
+    - name: Static type checking
+      run: tox -e typing
+    - name: Unused, missing and transitive dependencies
+      run: tox -e dependencies
+
+  pre-commit:
+    name: pre-commit
+    if: ${{ inputs.pre-commit }}
+    runs-on: ubuntu-26.04
+    permissions:
+      contents: read
+    steps:
+    - uses: actions/checkout@v7.0.1
+      with:
+        persist-credentials: false
+    - uses: astral-sh/setup-uv@v10.4.2
+      with:
+        version: ${{ env.UV_VERSION }}
+    - run: >
+        uvx
+        --with prek=="${PREK_VERSION}"
+        prek run --show-diff-on-failure --all-files
+
+  ci:
+    name: CI required checks
+    if: always()
+    needs:
+    - files-changed
+    - build-package
+    - test
+    - lint
+    - pre-commit
+    runs-on: ubuntu-26.04
+    steps:
+    - name: Decide whether the needed jobs succeeded or failed
+      uses: re-actors/alls-green@v1.3.0
+      with:
+        jobs: ${{ toJSON(needs) }}
+        # build/test are skipped when no runtime files changed; pre-commit is optional.
+        allowed-skips: build-package,test,pre-commit
