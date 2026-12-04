@@ -79,8 +79,11 @@ jobs:
     outputs:
       runtime: ${{ steps.changes.outputs.runtime }}
     steps:
+    # Full history, so paths-filter never has to `git fetch` the base commit:
+    # with persist-credentials off that fetch fails on private repositories.
     - uses: actions/checkout@v7.0.1
       with:
+        fetch-depth: 0
         persist-credentials: false
     - name: Build path filter
       id: filter
