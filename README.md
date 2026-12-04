@@ -86,7 +86,9 @@ jobs:
 
 ### Secrets
 
-Only secrets the caller lists are exposed. Pass the credentials the tests need
+Only secrets the caller lists are exposed. Multi-line values (e.g. a JSON
+credential) are supported: any line that doesn't start with `NAME=` continues the
+previous value. Pass the credentials the tests need
 as `NAME=value` lines in the optional `test-env` secret; they are exported as
 environment variables to the test job and masked in logs. Don't use
 `secrets: inherit`.
