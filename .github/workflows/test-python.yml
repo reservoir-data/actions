@@ -31,39 +31,38 @@ on:
         required: false
         type: boolean
         default: false
-      secrets-prefix:
+    secrets:
+      test-env:
         description: >-
-          Secrets whose names start with this prefix are exported as environment
-          variables to the test job. Defaults to the repository name, upper-cased
-          with dashes as underscores, e.g. `tap-bitly` -> `TAP_BITLY_`.
+          Newline-separated NAME=value pairs exported as environment variables to
+          the test job, e.g. the tap's API credentials. Callers list the secrets
+          they need explicitly; nothing else is exposed to this workflow.
         required: false
-        type: string
-        default: ""
 
 permissions: {}
 
 env:
   FORCE_COLOR: "1"
   # renovate: datasource=pypi depName=uv
-  UV_VERSION: 0.13.8
+  UV_VERSION: ~=0.13.8
   # renovate: datasource=pypi depName=tox
-  TOX_VERSION: 4.67.13
+  TOX_VERSION: ~=4.67.13
   # renovate: datasource=pypi depName=tox-uv
-  TOX_UV_VERSION: 1.37.6
+  TOX_UV_VERSION: ~=1.37.6
   # renovate: datasource=pypi depName=prek
-  PREK_VERSION: 0.4.5
+  PREK_VERSION: ~=0.4.5
 
 jobs:
   files-changed:
     name: Detect file changes
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     permissions:
       contents: read
       pull-requests: read
     outputs:
       runtime: ${{ steps.changes.outputs.runtime }}
     steps:
-    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+    - uses: actions/checkout@v7.0.1
       with:
         persist-credentials: false
     - name: Build path filter
@@ -79,7 +78,7 @@ jobs:
           done <<< "${RUNTIME_PATHS}"
           echo '__EOF__'
         } >> "${GITHUB_OUTPUT}"
-    - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
+    - uses: dorny/paths-filter@v4.0.3
       id: changes
       with:
         filters: ${{ steps.filter.outputs.filters }}
@@ -92,22 +91,22 @@ jobs:
       needs.files-changed.outputs.runtime == 'true'
       || github.event_name == 'schedule'
       || github.event_name == 'workflow_dispatch'
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     permissions:
       contents: read
     outputs:
       supported-python-versions: ${{ steps.baipp.outputs.supported_python_classifiers_json_array }}
     steps:
-    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+    - uses: actions/checkout@v7.0.1
       with:
         fetch-depth: 0
         persist-credentials: false
-    - uses: hynek/build-and-inspect-python-package@67230f7b8410ae0052b39c1efc89d89fff43ff10 # v3.0.2
+    - uses: hynek/build-and-inspect-python-package@v3.0.2
       id: baipp
 
   test:
     name: Test
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     needs: build-package
     permissions:
       contents: read
@@ -117,28 +116,23 @@ jobs:
       matrix:
         python-version: ${{ fromJson(needs.build-package.outputs.supported-python-versions) }}
     steps:
-    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+    - uses: actions/checkout@v7.0.1
       with:
         fetch-depth: 0
         persist-credentials: false
-    - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+    - uses: astral-sh/setup-uv@v10.4.2
       with:
         python-version: ${{ matrix.python-version }}
         version: ${{ env.UV_VERSION }}
-    - name: Export tap/target secrets
-      # Callers pass `secrets: inherit`; only secrets matching the prefix are
-      # exported. Values are already masked by Actions.
+    - name: Export test environment
       env:
-        ALL_SECRETS: ${{ toJSON(secrets) }} # zizmor: ignore[overprovisioned-secrets]
-        PREFIX_INPUT: ${{ inputs.secrets-prefix }}
-        REPO_NAME: ${{ github.event.repository.name }}
+        TEST_ENV: ${{ secrets.test-env }}
       run: |
-        prefix="${PREFIX_INPUT:-$(printf '%s_' "${REPO_NAME}" | tr 'a-z-' 'A-Z_')}"
-        jq -r --arg p "${prefix}" '
-          to_entries[]
-          | select(.key | startswith($p))
-          | "\(.key)<<__EOF__\n\(.value)\n__EOF__"
-        ' <<< "${ALL_SECRETS}" >> "${GITHUB_ENV}"
+        while IFS= read -r line; do
+          [ -z "${line}" ] && continue
+          echo "::add-mask::${line#*=}"
+          printf '%s\n' "${line}" >> "${GITHUB_ENV}"
+        done <<< "${TEST_ENV}"
     - name: Run
       env:
         MATRIX_PYTHON_VERSION: ${{ matrix.python-version }}
@@ -150,14 +144,14 @@ jobs:
 
   lint:
     name: Static analysis
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     permissions:
       contents: read
     steps:
-    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+    - uses: actions/checkout@v7.0.1
       with:
         persist-credentials: false
-    - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+    - uses: astral-sh/setup-uv@v10.4.2
       with:
         version: ${{ env.UV_VERSION }}
     - run: >
@@ -174,14 +168,14 @@ jobs:
   pre-commit:
     name: pre-commit
     if: ${{ inputs.pre-commit }}
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     permissions:
       contents: read
     steps:
-    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+    - uses: actions/checkout@v7.0.1
       with:
         persist-credentials: false
-    - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+    - uses: astral-sh/setup-uv@v10.4.2
       with:
         version: ${{ env.UV_VERSION }}
     - run: >
@@ -198,10 +192,10 @@ jobs:
     - test
     - lint
     - pre-commit
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     steps:
     - name: Decide whether the needed jobs succeeded or failed
-      uses: re-actors/alls-green@b5b5b37504aa4183270bd3d855c52a67f212be35 # v1.3.0
+      uses: re-actors/alls-green@v1.3.0
       with:
         jobs: ${{ toJSON(needs) }}
         # build/test are skipped when no runtime files changed; pre-commit is optional.

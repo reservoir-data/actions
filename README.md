@@ -69,7 +69,9 @@ jobs:
     permissions:
       contents: read
       pull-requests: read
-    secrets: inherit
+    secrets:
+      test-env: |
+        TAP_BITLY_TOKEN=${{ secrets.TAP_BITLY_TOKEN }}
     # with:
     #   max-parallel: 1        # default; raise for APIs without rate limits
     #   pre-commit: true       # also run prek
@@ -80,10 +82,10 @@ jobs:
 
 ### Secrets
 
-With `secrets: inherit`, every secret named `<REPO_NAME>_*` (repo name
-upper-cased, dashes as underscores, e.g. `TAP_BITLY_TOKEN` for `tap-bitly`) is
-exported to the test job as an environment variable. Set `secrets-prefix` to
-override the prefix.
+Only secrets the caller lists are exposed. Pass the credentials the tests need
+as `NAME=value` lines in the optional `test-env` secret; they are exported as
+environment variables to the test job and masked in logs. Don't use
+`secrets: inherit`.
 
 ### Required check
 
