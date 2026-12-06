@@ -39,7 +39,7 @@ on:
           string to skip the static analysis job.
         required: false
         type: string
-        default: "-e typing -e dependencies"
+        default: "-e dependencies,typing"
       test-vars:
         description: >-
           Newline-separated NAME=value pairs exported as (non-secret)
@@ -186,7 +186,7 @@ jobs:
         uvx
         --with "tox-uv${TOX_UV_VERSION}"
         --with "tox${TOX_VERSION}"
-        tox -e "${MATRIX_PYTHON_VERSION}" -- --junit-xml=junit.xml
+        tox run -e "${MATRIX_PYTHON_VERSION}" -- --junit-xml=junit.xml
 
   lint:
     name: Static analysis
@@ -212,7 +212,7 @@ jobs:
         LINT_ARGS: ${{ inputs.lint-args }}
       run: |
         read -r -a args <<< "${LINT_ARGS}"
-        tox "${args[@]}"
+        tox run "${args[@]}"
 
   pre-commit:
     name: pre-commit
