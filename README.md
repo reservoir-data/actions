@@ -2,7 +2,7 @@
 
 Shared reusable GitHub Actions workflows for `reservoir-data` repos.
 
-## `test-python.yml`
+## `test-python.yaml`
 
 Full CI for Singer taps/targets using the `src/` layout with tox + uv: change
 detection, build & verify, a test matrix over the package's supported Python
@@ -37,7 +37,7 @@ permissions: {}
 
 jobs:
   ci:
-    uses: reservoir-data/actions/.github/workflows/test-python.yml@main
+    uses: reservoir-data/actions/.github/workflows/test-python.yaml@main
     permissions:
       contents: read
       pull-requests: read
