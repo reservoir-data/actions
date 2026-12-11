@@ -73,7 +73,7 @@ env:
 jobs:
   files-changed:
     name: Detect file changes
-    runs-on: ubuntu-26.04
+    runs-on: ubuntu-slim
     permissions:
       contents: read
       pull-requests: read # needed by paths-filter to list changed files on pull requests
@@ -241,7 +241,7 @@ jobs:
     - test
     - lint
     - pre-commit
-    runs-on: ubuntu-26.04
+    runs-on: ubuntu-slim
     steps:
     - name: Decide whether the needed jobs succeeded or failed
       uses: re-actors/alls-green@v1.3.0
