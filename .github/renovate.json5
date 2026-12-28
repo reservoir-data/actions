@@ -5,4 +5,20 @@
     // https://github.com/reservoir-data/.github/blob/main/.github/renovate.json5
     "reservoir-data/.github//.github/renovate.json5"
   ],
+
+  // Overrides the preset's labels to drop `skip-changelog`: the dependencies of
+  // the reusable workflow are what this repo ships, so they belong in the changelog.
+  "labels": ["dependencies"],
+
+  "packageRules": [
+    {
+      // Kept out of the grouped GitHub Actions PR, because Renovate gives a
+      // grouped PR the labels of all its updates.
+      "description": "zizmor only runs in this repo's own CI, so keep it out of the changelog",
+      "matchPackageNames": ["zizmorcore/zizmor-action"],
+      "groupName": "zizmor action",
+      "groupSlug": "zizmor-action",
+      "addLabels": ["skip-changelog"],
+    },
+  ],
 }
