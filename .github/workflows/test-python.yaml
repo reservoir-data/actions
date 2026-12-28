@@ -64,9 +64,9 @@ env:
   # renovate: datasource=pypi depName=uv
   UV_VERSION: ~=0.14.0
   # renovate: datasource=pypi depName=tox
-  TOX_VERSION: ~=4.67.13
+  TOX_VERSION: ~=4.71.1
   # renovate: datasource=pypi depName=tox-uv
-  TOX_UV_VERSION: ~=1.37.6
+  TOX_UV_VERSION: ~=1.40.1
   # renovate: datasource=pypi depName=prek
   PREK_VERSION: ~=0.6.0
 
